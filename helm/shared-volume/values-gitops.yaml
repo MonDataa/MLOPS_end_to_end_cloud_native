@@ -1,9 +1,9 @@
 images:
-  pipeline: ghcr.io/mondataa/mlops-pipeline:latest
+  pipeline: ghcr.io/mondataa/mlops-pipeline:599657901a0675cef8074d9ecbbea1395bdd97c9
   pipelinePullPolicy: IfNotPresent
-  training: ghcr.io/mondataa/mlops-training:latest
+  training: ghcr.io/mondataa/mlops-training:599657901a0675cef8074d9ecbbea1395bdd97c9
   trainingPullPolicy: IfNotPresent
-  serving: ghcr.io/mondataa/mlops-serving:latest
+  serving: ghcr.io/mondataa/mlops-serving:599657901a0675cef8074d9ecbbea1395bdd97c9
   servingPullPolicy: IfNotPresent
 serving:
   serviceType: ClusterIP
