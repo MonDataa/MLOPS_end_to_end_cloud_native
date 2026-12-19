@@ -10,10 +10,12 @@ sharedVolume:
   hostPath:
 
 images:
+  pullSecrets: []
   redis: redis:7-alpine
-  python: python:3.11-slim
   training: mlops-training:latest
   trainingPullPolicy: IfNotPresent
+  pipeline: mlops-pipeline:latest
+  pipelinePullPolicy: IfNotPresent
   serving: mlops-serving:latest
   servingPullPolicy: IfNotPresent
   prometheus: prom/prometheus:v2.50.0
@@ -21,25 +23,66 @@ images:
   grafana: grafana/grafana:10.1.4
   sync: busybox:1.36.1
 
-resources: {}
+resources:
+  jobs:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "2", memory: 2Gi}
+  training:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 3Gi}
+  serving:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {cpu: "1", memory: 2Gi}
+  monitoring:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 1Gi}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+  seccompProfile: {type: RuntimeDefault}
+mlflow:
+  trackingUri: sqlite:////shared/mlflow/mlflow.db
+  artifactRoot: file:///shared/mlartifacts
+  extraEnvFromSecret: ""
+pipelineJobs:
+  enabled: true
+maintenance:
+  chownSharedVolume: false
 serving:
   replicas: 1
   port: 8080
+  serviceType: NodePort
+  ingress:
+    enabled: false
+    className: nginx
+    host: credit-risk.local
+    tlsSecretName: ""
   canaryReplicas: 1
   canaryModelStage: Production
 prometheus:
   replicas: 1
   port: 9090
+  storageSize: 5Gi
+  retentionTime: 15d
+  retentionSize: 4GB
 pushgateway:
   replicas: 1
   port: 9091
+  storageSize: 1Gi
 grafana:
   replicas: 1
   port: 3000
+  storageSize: 2Gi
+  adminSecretName: mlops-grafana-admin
 drift:
   schedule: "*/30 * * * *"
   psiThreshold: 0.2
-  autoRetrainOnDrift: true
+  autoRetrainOnDrift: false
   sampleSize: 500
 trainingCron:
   schedule: "0 2 * * *"

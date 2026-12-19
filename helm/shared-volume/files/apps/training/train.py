@@ -256,7 +256,7 @@ def main() -> None:
         test_frame = x_test.copy()
         test_frame[TARGET_COLUMN] = y_test.to_numpy()
         fairness_report, fairness_metrics = build_fairness_report(test_frame, predictions)
-        save_reference_features(x_train)
+        save_reference_features(dataset[FEATURE_COLUMNS])
         shap_summary = build_shap_reports(model, x_train, x_test)
 
         report_payload = {

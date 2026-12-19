@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 import sys
@@ -20,12 +21,12 @@ def run(*args: str) -> str:
 
 
 @contextmanager
-def port_forward_service(service_name: str, local_port: int, remote_port: int):
+def port_forward_service(service_name: str, local_port: int, remote_port: int, health_path: str = "/healthz"):
     process = subprocess.Popen(
         [
             "kubectl",
             "-n",
-            "mlops",
+            os.environ.get("KUBE_NAMESPACE", "mlops"),
             "port-forward",
             f"svc/{service_name}",
             f"{local_port}:{remote_port}",
@@ -35,10 +36,10 @@ def port_forward_service(service_name: str, local_port: int, remote_port: int):
         text=True,
     )
     try:
-        deadline = time.time() + 30
+        deadline = time.time() + 90
         while time.time() < deadline:
             probe = subprocess.run(
-                ["python3", "-c", f"import urllib.request; urllib.request.urlopen('http://127.0.0.1:{local_port}/healthz').read()"],
+                ["python3", "-c", f"import urllib.request; urllib.request.urlopen('http://127.0.0.1:{local_port}{health_path}').read()"],
                 capture_output=True,
                 text=True,
             )

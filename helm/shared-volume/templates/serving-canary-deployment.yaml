@@ -3,72 +3,48 @@ kind: Deployment
 metadata:
   name: mlops-serving-canary
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
 spec:
   replicas: {{ .Values.serving.canaryReplicas }}
   selector:
-    matchLabels:
-      app: mlops-serving-canary
+    matchLabels: {app: mlops-serving-canary}
   template:
     metadata:
-      labels:
-        app: mlops-serving-canary
+      labels: {app: mlops-serving-canary}
     spec:
-      initContainers:
-        - name: sync-repo
-          image: {{ .Values.images.sync }}
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              while IFS== read -r key path; do
-                path="${path//$'\r'/}"
-                mkdir -p /shared/$(dirname "$path")
-                cp /repo/$key /shared/$path
-              done < /repo/manifest
-          volumeMounts:
-            - name: shared
-              mountPath: /shared
-            - name: repo
-              mountPath: /repo
+{{- if .Values.images.pullSecrets }}
+      imagePullSecrets: {{- toYaml .Values.images.pullSecrets | nindent 8 }}
+{{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: serving
           image: {{ .Values.images.serving }}
-          imagePullPolicy: {{ .Values.images.servingPullPolicy | default "IfNotPresent" }}
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              python /shared/apps/serving/app.py
+          imagePullPolicy: {{ .Values.images.servingPullPolicy }}
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources.serving | nindent 12 }}
+{{- if .Values.mlflow.extraEnvFromSecret }}
+          envFrom:
+            - secretRef: {name: {{ .Values.mlflow.extraEnvFromSecret }}}
+{{- end }}
           env:
-            - name: MLFLOW_TRACKING_URI
-              value: sqlite:////shared/mlflow/mlflow.db
-            - name: SERVING_PORT
-              value: "{{ .Values.serving.port }}"
-            - name: PYTHONPATH
-              value: /shared
-            - name: MODEL_STAGE
-              value: "{{ .Values.serving.canaryModelStage }}"
+            - {name: MLFLOW_TRACKING_URI, value: {{ .Values.mlflow.trackingUri | quote }}}
+            - {name: MODEL_STAGE, value: {{ .Values.serving.canaryModelStage | quote }}}
+            - {name: MODEL_REPORT_ROOT, value: /shared/model_reports}
           ports:
-            - containerPort: {{ .Values.serving.port }}
+            - {name: http, containerPort: 8080}
           startupProbe:
-            httpGet:
-              path: /healthz
-              port: {{ .Values.serving.port }}
-            failureThreshold: 60
+            httpGet: {path: /healthz, port: http}
             periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
-            httpGet:
-              path: /healthz
-              port: {{ .Values.serving.port }}
-            initialDelaySeconds: 5
+            httpGet: {path: /healthz, port: http}
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /healthz
-              port: {{ .Values.serving.port }}
-            initialDelaySeconds: 10
+            httpGet: {path: /healthz, port: http}
             periodSeconds: 20
           volumeMounts:
-            - name: shared
-              mountPath: /shared
+            - {name: shared, mountPath: /shared}
       volumes:
         - name: shared
 {{- if .Values.sharedVolume.useHostPath }}
@@ -79,6 +55,3 @@ spec:
           persistentVolumeClaim:
             claimName: {{ .Values.pvc.name }}
 {{- end }}
-        - name: repo
-          configMap:
-            name: mlops-app-repo

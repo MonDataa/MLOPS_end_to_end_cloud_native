@@ -1,5 +1,5 @@
 project: mlops_shared_volume
-registry: ../registry.db
+registry: /shared/feast/registry.db
 provider: local
 
 online_store:

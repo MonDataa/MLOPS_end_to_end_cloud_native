@@ -13,11 +13,39 @@ spec:
       labels:
         app: mlops-redis
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 10001
+      initContainers:
+        - name: prepare-data
+          image: {{ .Values.images.sync }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - mkdir -p /shared/redis
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources.monitoring | nindent 12 }}
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
       containers:
         - name: redis
           image: {{ .Values.images.redis }}
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources.monitoring | nindent 12 }}
+          args: ["--appendonly", "yes", "--dir", "/shared/redis"]
           ports:
             - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
           volumeMounts:
             - name: shared
               mountPath: /shared

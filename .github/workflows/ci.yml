@@ -2,11 +2,17 @@ name: ci
 
 on:
   push:
+    paths-ignore:
+      - helm/shared-volume/values-gitops.yaml
   pull_request:
 
 permissions:
   contents: read
   packages: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   REGISTRY: ghcr.io
@@ -19,6 +25,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install Helm 3
+        uses: azure/setup-helm@v4.3.1
+        with:
+          version: v3.22.2
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -28,6 +39,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r apps/training/requirements.txt
+          pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
 
       - name: Run unit tests
         run: |
@@ -37,6 +49,9 @@ jobs:
         run: |
           python -m compileall apps scripts
 
+      - name: Check chart application sources
+        run: make verify-chart verify-sources
+
   build-images:
     runs-on: ubuntu-latest
     strategy:
@@ -45,6 +60,8 @@ jobs:
         include:
           - name: training
             dockerfile: apps/training/Dockerfile
+          - name: pipeline
+            dockerfile: apps/pipeline/Dockerfile
           - name: serving
             dockerfile: apps/serving/Dockerfile
     steps:
@@ -67,7 +84,42 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/mlops-${{ matrix.name }}:${{ github.sha }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/mlops-${{ matrix.name }}:latest
+  update-gitops:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, build-images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pin all GitOps images to the tested commit
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$COMMIT_SHA" ]; then
+            echo 'main has moved; leave image promotion to its newer workflow.'
+            exit 0
+          fi
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path('helm/shared-volume/values-gitops.yaml')
+          contents = path.read_text()
+          import re
+          contents = re.sub(r'(ghcr.io/mondataa/mlops-(?:pipeline|training|serving)):([a-f0-9]{40}|latest)',
+                            lambda match: f'{match.group(1)}:{os.environ["COMMIT_SHA"]}', contents)
+          path.write_text(contents)
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add helm/shared-volume/values-gitops.yaml
+          git diff --cached --quiet || { git commit -m "chore: pin GitOps images to ${COMMIT_SHA}" && git push; }

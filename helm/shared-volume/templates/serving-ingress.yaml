@@ -1,0 +1,25 @@
+{{- if .Values.serving.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mlops-serving
+  namespace: {{ .Release.Namespace }}
+spec:
+  ingressClassName: {{ .Values.serving.ingress.className }}
+{{- if .Values.serving.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ .Values.serving.ingress.host | quote }}]
+      secretName: {{ .Values.serving.ingress.tlsSecretName }}
+{{- end }}
+  rules:
+    - host: {{ .Values.serving.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mlops-serving
+                port:
+                  number: {{ .Values.serving.port }}
+{{- end }}

@@ -8,4 +8,4 @@ spec:
     app: mlops-serving-canary
   ports:
     - port: {{ .Values.serving.port }}
-      targetPort: {{ .Values.serving.port }}
+      targetPort: 8080

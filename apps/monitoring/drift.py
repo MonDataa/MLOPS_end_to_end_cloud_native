@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import mlflow
-import mlflow.sklearn
+import mlflow.pyfunc
 import numpy as np
 import pandas as pd
 from deltalake import DeltaTable
@@ -156,12 +156,10 @@ def evaluate_feature_drift(reference: pd.DataFrame, current: pd.DataFrame) -> tu
 def load_model() -> mlflow.pyfunc.PyFuncModel | None:
     try:
         client = mlflow.tracking.MlflowClient()
-        versions = client.get_latest_versions(MODEL_NAME, stages=['Production'])
-        if not versions:
-            return None
-        model_uri = versions[0].source
+        version = client.get_model_version_by_alias(MODEL_NAME, 'production')
+        model_uri = version.source
         logging.info('Loading production model from %s', model_uri)
-        return mlflow.sklearn.load_model(model_uri)
+        return mlflow.pyfunc.load_model(model_uri)
     except Exception:
         logging.exception('Could not load production model for drift scoring')
         return None
@@ -179,7 +177,9 @@ def evaluate_concept_drift(model, current: pd.DataFrame) -> dict[str, float]:
     if scored.empty or scored[TARGET_COLUMN].nunique() < 2:
         return {}
 
-    probabilities = model.predict_proba(scored[FEATURE_COLUMNS])[:, 1]
+    scoring_input = scored[FEATURE_COLUMNS].copy()
+    scoring_input[NUMERIC_FEATURES] = scoring_input[NUMERIC_FEATURES].astype(float)
+    probabilities = np.asarray(model.predict(scoring_input)).reshape(-1)
     predictions = (probabilities >= 0.5).astype(int)
     return {
         'current_roc_auc': float(roc_auc_score(scored[TARGET_COLUMN].astype(int), probabilities)),
@@ -200,7 +200,7 @@ def maybe_retrain(needs_retrain: bool) -> bool:
     env = os.environ.copy()
     env.setdefault('PYTHONPATH', '/shared')
     try:
-        subprocess.run([sys.executable, '/shared/apps/training/train.py'], check=True, env=env)
+        subprocess.run([sys.executable, '-m', 'apps.training.train'], check=True, env=env)
     except subprocess.CalledProcessError:
         logging.exception('Retraining job failed; continuing drift monitoring without retrain')
         return False

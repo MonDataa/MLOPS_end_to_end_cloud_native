@@ -4,9 +4,10 @@ metadata:
   name: mlops-serving
   namespace: {{ .Release.Namespace }}
 spec:
+  type: {{ .Values.serving.serviceType }}
   selector:
     app: mlops-serving
   ports:
     - name: http
       port: {{ .Values.serving.port }}
-      targetPort: {{ .Values.serving.port }}
+      targetPort: 8080

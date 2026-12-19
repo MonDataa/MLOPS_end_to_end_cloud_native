@@ -1,0 +1,9 @@
+.git
+.cursor
+.github
+**/__pycache__
+**/*.pyc
+mlruns
+tests
+scripts
+README.md

@@ -4,6 +4,9 @@ metadata:
   name: {{ .Values.pvc.name }}
   namespace: {{ .Release.Namespace }}
 spec:
+{{- if .Values.pvc.storageClass }}
+  storageClassName: {{ .Values.pvc.storageClass | quote }}
+{{- end }}
   accessModes:
 {{- toYaml .Values.pvc.accessModes | nindent 2}}
   resources:

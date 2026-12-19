@@ -1,0 +1,19 @@
+# Adapt to a cluster with an RWX storage class, managed MLflow, and an ingress controller.
+images:
+  pullSecrets:
+    - name: ghcr-pull
+pvc:
+  storageClass: replace-with-rwx-class
+  accessModes: [ReadWriteMany]
+  size: 100Gi
+mlflow:
+  trackingUri: https://mlflow.example.com
+  artifactRoot: s3://replace-with-mlflow-artifact-bucket
+  extraEnvFromSecret: mlops-mlflow-credentials
+serving:
+  serviceType: ClusterIP
+  ingress:
+    enabled: true
+    className: nginx
+    host: risk.example.com
+    tlsSecretName: risk-api-tls

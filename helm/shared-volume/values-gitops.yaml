@@ -1,5 +1,9 @@
 images:
+  pipeline: ghcr.io/mondataa/mlops-pipeline:latest
+  pipelinePullPolicy: IfNotPresent
   training: ghcr.io/mondataa/mlops-training:latest
-  trainingPullPolicy: Always
+  trainingPullPolicy: IfNotPresent
   serving: ghcr.io/mondataa/mlops-serving:latest
-  servingPullPolicy: Always
+  servingPullPolicy: IfNotPresent
+serving:
+  serviceType: ClusterIP

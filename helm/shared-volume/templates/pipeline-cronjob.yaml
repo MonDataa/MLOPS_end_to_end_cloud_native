@@ -13,24 +13,51 @@ spec:
       template:
         spec:
           restartPolicy: Never
+{{- if .Values.images.pullSecrets }}
+          imagePullSecrets: {{- toYaml .Values.images.pullSecrets | nindent 12 }}
+{{- end }}
+          securityContext: {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          initContainers:
+            - name: ingest
+              image: {{ .Values.images.pipeline }}
+              imagePullPolicy: {{ .Values.images.pipelinePullPolicy }}
+              command: ["python", "-m", "apps.ingestion.ingest"]
+              securityContext: {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              resources: {{- toYaml .Values.resources.jobs | nindent 16 }}
+              env:
+                - {name: RAW_DATA_PATH, value: /app/data/raw}
+                - {name: PUSHGATEWAY_URL, value: "http://mlops-pushgateway:{{ .Values.pushgateway.port }}"}
+              volumeMounts:
+                - {name: shared, mountPath: /shared}
+            - name: features
+              image: {{ .Values.images.pipeline }}
+              imagePullPolicy: {{ .Values.images.pipelinePullPolicy }}
+              command: ["python", "-m", "apps.features.build_features"]
+              securityContext: {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              resources: {{- toYaml .Values.resources.jobs | nindent 16 }}
+              env:
+                - {name: FEATURE_STORE_REPO, value: /app/feast/feature_repo}
+                - {name: PUSHGATEWAY_URL, value: "http://mlops-pushgateway:{{ .Values.pushgateway.port }}"}
+              volumeMounts:
+                - {name: shared, mountPath: /shared}
           containers:
-            - name: pipeline
+            - name: training
               image: {{ .Values.images.training }}
               imagePullPolicy: {{ .Values.images.trainingPullPolicy | default "IfNotPresent" }}
-              command: ["/bin/sh", "-c"]
-              args:
-                - |
-                  pip install --no-cache-dir 'feast[redis]' && \
-                  python /shared/apps/ingestion/ingest.py && \
-                  python /shared/apps/features/build_features.py && \
-                  python /shared/apps/training/train.py
+              command: ["python", "-m", "apps.training.train"]
+              securityContext: {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              resources: {{- toYaml .Values.resources.training | nindent 16 }}
+{{- if .Values.mlflow.extraEnvFromSecret }}
+              envFrom:
+                - secretRef: {name: {{ .Values.mlflow.extraEnvFromSecret }}}
+{{- end }}
               env:
-                - name: PYTHONPATH
-                  value: /shared
                 - name: PUSHGATEWAY_URL
                   value: http://mlops-pushgateway:{{ .Values.pushgateway.port }}
                 - name: MLFLOW_TRACKING_URI
-                  value: sqlite:////shared/mlflow/mlflow.db
+                  value: {{ .Values.mlflow.trackingUri | quote }}
+                - name: MLFLOW_ARTIFACT_ROOT
+                  value: {{ .Values.mlflow.artifactRoot | quote }}
                 - name: GOLD_FEATURES_PATH
                   value: /shared/lake/gold/credit_risk_features
                 - name: MODEL_REPORT_ROOT

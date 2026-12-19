@@ -4,6 +4,7 @@ metadata:
   name: mlops-pushgateway
   namespace: {{ .Release.Namespace }}
 spec:
+  strategy: {type: Recreate}
   replicas: {{ .Values.pushgateway.replicas }}
   selector:
     matchLabels:
@@ -13,11 +14,25 @@ spec:
       labels:
         app: mlops-pushgateway
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
       containers:
         - name: pushgateway
           image: {{ .Values.images.pushgateway }}
+          args: ["--persistence.file=/data/metrics"]
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources.monitoring | nindent 12 }}
           ports:
             - containerPort: {{ .Values.pushgateway.port }}
+          volumeMounts:
+            - {name: storage, mountPath: /data}
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: mlops-pushgateway-data
 ---
 apiVersion: v1
 kind: Service

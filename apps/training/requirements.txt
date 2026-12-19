@@ -1,8 +1,8 @@
-mlflow
-numpy
-pandas
-scikit-learn
-shap
-deltalake
-pyarrow
-prometheus-client
+mlflow==3.15.1
+numpy==2.2.6
+pandas==2.3.3
+scikit-learn==1.7.2
+deltalake==1.6.2
+pyarrow==25.0.1
+prometheus-client==0.26.0
+joblib==1.5.3

@@ -1,0 +1,6 @@
+pandas==2.3.3
+numpy==2.2.6
+deltalake==1.6.2
+pyarrow==25.0.1
+feast[redis]==0.65.0
+prometheus-client==0.24.1

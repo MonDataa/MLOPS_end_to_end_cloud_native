@@ -195,7 +195,7 @@ def main() -> None:
         pq.write_table(pa.Table.from_pandas(gold.drop(columns=['defaulted']), preserve_index=False), FEAST_EXPORT_PATH)
 
         repo_path = Path(os.environ.get('FEATURE_STORE_REPO', 'feast/feature_repo'))
-        remove_placeholder_registry(repo_path)
+        Path('/shared/feast').mkdir(parents=True, exist_ok=True)
         store = FeatureStore(repo_path=str(repo_path))
         customer = load_repo_module(repo_path, 'entities').customer
         credit_risk_feature_view = load_repo_module(repo_path, 'feature_views').credit_risk_feature_view

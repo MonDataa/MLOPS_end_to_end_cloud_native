@@ -4,6 +4,7 @@ metadata:
   name: mlops-prometheus
   namespace: {{ .Release.Namespace }}
 spec:
+  strategy: {type: Recreate}
   replicas: {{ .Values.prometheus.replicas }}
   selector:
     matchLabels:
@@ -13,14 +14,29 @@ spec:
       labels:
         app: mlops-prometheus
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
       containers:
         - name: prometheus
           image: {{ .Values.images.prometheus }}
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources.monitoring | nindent 12 }}
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time={{ .Values.prometheus.retentionTime }}
+            - --storage.tsdb.retention.size={{ .Values.prometheus.retentionSize }}
           ports:
             - containerPort: {{ .Values.prometheus.port }}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: {{ .Values.prometheus.port }}}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: {{ .Values.prometheus.port }}}
+            periodSeconds: 20
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus
@@ -31,7 +47,8 @@ spec:
           configMap:
             name: mlops-prometheus-config
         - name: storage
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: mlops-prometheus-data
 
 ---
 apiVersion: v1

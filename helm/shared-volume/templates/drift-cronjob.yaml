@@ -13,21 +13,28 @@ spec:
       template:
         spec:
           restartPolicy: Never
+{{- if .Values.images.pullSecrets }}
+          imagePullSecrets: {{- toYaml .Values.images.pullSecrets | nindent 12 }}
+{{- end }}
+          securityContext: {{- toYaml .Values.podSecurityContext | nindent 12 }}
           containers:
             - name: drift-monitor
               image: {{ .Values.images.training }}
               imagePullPolicy: {{ .Values.images.trainingPullPolicy | default "IfNotPresent" }}
-              command: ["/bin/sh", "-c"]
-              args:
-                - |
-                  python /shared/apps/monitoring/drift.py
+              command: ["python", "-m", "apps.monitoring.drift"]
+              securityContext: {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              resources: {{- toYaml .Values.resources.training | nindent 16 }}
+{{- if .Values.mlflow.extraEnvFromSecret }}
+              envFrom:
+                - secretRef: {name: {{ .Values.mlflow.extraEnvFromSecret }}}
+{{- end }}
               env:
-                - name: PYTHONPATH
-                  value: /shared
                 - name: PUSHGATEWAY_URL
                   value: http://mlops-pushgateway:{{ .Values.pushgateway.port }}
                 - name: MLFLOW_TRACKING_URI
-                  value: sqlite:////shared/mlflow/mlflow.db
+                  value: {{ .Values.mlflow.trackingUri | quote }}
+                - name: MLFLOW_ARTIFACT_ROOT
+                  value: {{ .Values.mlflow.artifactRoot | quote }}
                 - name: GOLD_FEATURES_PATH
                   value: /shared/lake/gold/credit_risk_features
                 - name: MODEL_REPORT_ROOT
